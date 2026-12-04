@@ -6,6 +6,7 @@ rust-version = "1.85"
 description = "Fast, colorful terminal system monitor for CPU, memory, IO, and processes"
 license = "MIT"
 repository = "https://github.com/cesarferreira/toppy"
+exclude = ["docs/", "scripts/__pycache__/"]
 
 [[bin]]
 name = "tp"
