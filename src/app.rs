@@ -75,8 +75,8 @@ impl App {
             memory: snapshot.memory,
             io: snapshot.io,
             warmed_up: snapshot.warmed_up,
-            sort: SortColumn::Cpu,
-            sort_desc: true,
+            sort: settings.sort,
+            sort_desc: settings.sort_desc,
             selected: 0,
             followed_process: None,
             scroll_offset: 0,
@@ -317,6 +317,7 @@ impl App {
             self.sort = column;
             self.sort_desc = column != SortColumn::Pid;
         }
+        self.save_config();
         self.rebuild_view();
     }
 
@@ -415,6 +416,8 @@ impl App {
             show_full_command: self.show_full_command,
             show_io: self.show_io,
             show_pid: self.show_pid,
+            sort: self.sort,
+            sort_desc: self.sort_desc,
         }
         .save();
     }

@@ -48,6 +48,26 @@ impl SortColumn {
             Self::Command => "CMD",
         }
     }
+
+    /// Stable lowercase name used in the config file.
+    pub fn config_key(self) -> &'static str {
+        match self {
+            Self::Pid => "pid",
+            Self::Cpu => "cpu",
+            Self::Mem => "mem",
+            Self::Command => "command",
+        }
+    }
+
+    pub fn from_config_key(key: &str) -> Option<Self> {
+        match key {
+            "pid" => Some(Self::Pid),
+            "cpu" => Some(Self::Cpu),
+            "mem" => Some(Self::Mem),
+            "command" => Some(Self::Command),
+            _ => None,
+        }
+    }
 }
 
 pub fn sort_processes(

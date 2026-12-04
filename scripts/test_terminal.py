@@ -91,6 +91,26 @@ class TerminalTests(unittest.TestCase):
         os.write(self.master, b"q")
         self.assertEqual(proc.wait(timeout=5), 0)
 
+    def test_sort_choice_survives_restart(self):
+        proc = self.launch()
+        self.wait_for(b"help")
+        self.output.clear()
+        os.write(self.master, b"M")
+        self.wait_for(b"MEM")  # only the changed title cells are redrawn
+        os.write(self.master, b"q")
+        self.wait_for(b"\x1b[?1049l")
+        self.assertEqual(proc.wait(timeout=5), 0)
+        saved = (Path(self.config.name) / "toppy" / "config.toml").read_text()
+        self.assertIn('sort = "mem"', saved)
+        self.assertIn("sort_desc = true", saved)
+
+        self.output.clear()
+        proc = self.launch()
+        self.wait_for(b"sort: MEM desc")
+        os.write(self.master, b"q")
+        self.wait_for(b"\x1b[?1049l")
+        self.assertEqual(proc.wait(timeout=5), 0)
+
     def test_setup_failure_restores_raw_mode(self):
         # /dev/full accepts the terminal setup call but fails writes after raw mode
         # was enabled. Keep stdin attached to the PTY so raw-mode changes are real.

@@ -228,4 +228,24 @@ mod tests {
         crate::config::set_test_config_dir(None);
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    #[test]
+    fn sort_key_saves_column_and_direction() {
+        let dir = std::env::temp_dir().join(format!("toppy-sort-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        crate::config::set_test_config_dir(Some(dir.clone()));
+
+        let mut app = fixture();
+        press(&mut app, KeyCode::Char('M'));
+        assert_eq!(app.sort, SortColumn::Mem);
+        let saved = crate::config::Config::load();
+        assert_eq!(saved.sort, SortColumn::Mem);
+        assert!(saved.sort_desc);
+
+        press(&mut app, KeyCode::Char('M'));
+        assert!(!crate::config::Config::load().sort_desc);
+
+        crate::config::set_test_config_dir(None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

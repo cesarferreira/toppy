@@ -2,6 +2,8 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 
+use crate::process::model::SortColumn;
+
 #[cfg(test)]
 use std::cell::RefCell;
 
@@ -21,6 +23,8 @@ pub struct Config {
     pub show_full_command: bool,
     pub show_io: bool,
     pub show_pid: bool,
+    pub sort: SortColumn,
+    pub sort_desc: bool,
 }
 
 impl Default for Config {
@@ -30,6 +34,8 @@ impl Default for Config {
             show_full_command: true,
             show_io: false,
             show_pid: true,
+            sort: SortColumn::Cpu,
+            sort_desc: true,
         }
     }
 }
@@ -59,22 +65,27 @@ impl Config {
         let mut file = fs::File::create(path)?;
         write!(
             file,
-            "cpu_cores_expanded = {}\nshow_full_command = {}\nshow_io = {}\nshow_pid = {}\n",
-            self.cpu_cores_expanded, self.show_full_command, self.show_io, self.show_pid
+            "cpu_cores_expanded = {}\nshow_full_command = {}\nshow_io = {}\nshow_pid = {}\nsort = \"{}\"\nsort_desc = {}\n",
+            self.cpu_cores_expanded,
+            self.show_full_command,
+            self.show_io,
+            self.show_pid,
+            self.sort.config_key(),
+            self.sort_desc
         )?;
         Ok(())
     }
 }
 
+/// Tests only read/write a config dir they set explicitly, never the
+/// developer's real one.
+#[cfg(test)]
 fn config_dir() -> Option<PathBuf> {
-    #[cfg(test)]
-    {
-        let overridden = TEST_CONFIG_DIR.with(|slot| slot.borrow().clone());
-        if overridden.is_some() {
-            return overridden;
-        }
-    }
+    TEST_CONFIG_DIR.with(|slot| slot.borrow().clone())
+}
 
+#[cfg(not(test))]
+fn config_dir() -> Option<PathBuf> {
     if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
         if !xdg.is_empty() {
             return Some(PathBuf::from(xdg).join("toppy"));
@@ -98,15 +109,22 @@ fn parse(contents: &str) -> Option<Config> {
         }
 
         let (key, value) = line.split_once('=')?;
-        let field = match key.trim() {
+        let (key, value) = (key.trim(), value.trim());
+        if key == "sort" {
+            config.sort = SortColumn::from_config_key(value.trim_matches('"'))?;
+            continue;
+        }
+
+        let field = match key {
             "cpu_cores_expanded" => &mut config.cpu_cores_expanded,
             "show_full_command" => &mut config.show_full_command,
             "show_io" => &mut config.show_io,
             "show_pid" => &mut config.show_pid,
+            "sort_desc" => &mut config.sort_desc,
             _ => continue,
         };
 
-        *field = match value.trim() {
+        *field = match value {
             "true" => true,
             "false" => false,
             _ => return None,
@@ -150,5 +168,21 @@ mod tests {
 
         let cfg = parse("show_io = true\n").unwrap();
         assert!(cfg.show_io);
+    }
+
+    #[test]
+    fn parse_sort_defaults_to_cpu_descending() {
+        let cfg = parse("show_io = true\n").unwrap();
+        assert_eq!(cfg.sort, SortColumn::Cpu);
+        assert!(cfg.sort_desc);
+    }
+
+    #[test]
+    fn parse_sort_column_and_direction() {
+        let cfg = parse("sort = \"mem\"\nsort_desc = false\n").unwrap();
+        assert_eq!(cfg.sort, SortColumn::Mem);
+        assert!(!cfg.sort_desc);
+
+        assert!(parse("sort = \"bogus\"").is_none());
     }
 }

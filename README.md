@@ -215,13 +215,15 @@ In the filter: `Enter` keeps the filter and closes input; `Esc` clears it and cl
 
 ## Saved preferences
 
-CPU expansion, command display, the IO panel, and PID visibility are saved to `$XDG_CONFIG_HOME/toppy/config.toml`, or `~/.config/toppy/config.toml` when `XDG_CONFIG_HOME` is unset. No file needs to be created manually.
+CPU expansion, command display, the IO panel, PID visibility, and the sort column and direction are saved to `$XDG_CONFIG_HOME/toppy/config.toml`, or `~/.config/toppy/config.toml` when `XDG_CONFIG_HOME` is unset. No file needs to be created manually.
 
 ```toml
 cpu_cores_expanded = false
 show_full_command = true
 show_io = false
 show_pid = true
+sort = "cpu"        # pid, cpu, mem, or command
+sort_desc = true
 ```
 
 ## CLI options
