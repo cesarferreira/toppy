@@ -2,6 +2,8 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 
+use crate::app::ViewMode;
+use crate::input::{DEFAULT_REFRESH_MS, MAX_REFRESH_MS, MIN_REFRESH_MS};
 use crate::process::model::SortColumn;
 
 #[cfg(test)]
@@ -25,6 +27,8 @@ pub struct Config {
     pub show_pid: bool,
     pub sort: SortColumn,
     pub sort_desc: bool,
+    pub view: ViewMode,
+    pub refresh_ms: u64,
 }
 
 impl Default for Config {
@@ -36,6 +40,8 @@ impl Default for Config {
             show_pid: true,
             sort: SortColumn::Cpu,
             sort_desc: true,
+            view: ViewMode::Table,
+            refresh_ms: DEFAULT_REFRESH_MS,
         }
     }
 }
@@ -65,13 +71,15 @@ impl Config {
         let mut file = fs::File::create(path)?;
         write!(
             file,
-            "cpu_cores_expanded = {}\nshow_full_command = {}\nshow_io = {}\nshow_pid = {}\nsort = \"{}\"\nsort_desc = {}\n",
+            "cpu_cores_expanded = {}\nshow_full_command = {}\nshow_io = {}\nshow_pid = {}\nsort = \"{}\"\nsort_desc = {}\nview = \"{}\"\nrefresh_ms = {}\n",
             self.cpu_cores_expanded,
             self.show_full_command,
             self.show_io,
             self.show_pid,
             self.sort.config_key(),
-            self.sort_desc
+            self.sort_desc,
+            self.view.config_key(),
+            self.refresh_ms
         )?;
         Ok(())
     }
@@ -112,6 +120,17 @@ fn parse(contents: &str) -> Option<Config> {
         let (key, value) = (key.trim(), value.trim());
         if key == "sort" {
             config.sort = SortColumn::from_config_key(value.trim_matches('"'))?;
+            continue;
+        }
+        if key == "view" {
+            config.view = ViewMode::from_config_key(value.trim_matches('"'))?;
+            continue;
+        }
+        if key == "refresh_ms" {
+            config.refresh_ms = value
+                .parse::<u64>()
+                .ok()?
+                .clamp(MIN_REFRESH_MS, MAX_REFRESH_MS);
             continue;
         }
 
@@ -184,5 +203,40 @@ mod tests {
         assert!(!cfg.sort_desc);
 
         assert!(parse("sort = \"bogus\"").is_none());
+    }
+
+    #[test]
+    fn parse_view_and_refresh() {
+        let cfg = parse("show_io = true\n").unwrap();
+        assert_eq!(cfg.view, ViewMode::Table);
+        assert_eq!(cfg.refresh_ms, DEFAULT_REFRESH_MS);
+
+        let cfg = parse("view = \"grouped\"\nrefresh_ms = 2500\n").unwrap();
+        assert_eq!(cfg.view, ViewMode::Grouped);
+        assert_eq!(cfg.refresh_ms, 2500);
+
+        assert_eq!(parse("refresh_ms = 5").unwrap().refresh_ms, MIN_REFRESH_MS);
+        assert!(parse("view = \"bogus\"").is_none());
+        assert!(parse("refresh_ms = fast").is_none());
+    }
+
+    #[test]
+    fn save_round_trips_every_field() {
+        let dir = std::env::temp_dir().join(format!("toppy-cfg-{}", std::process::id()));
+        set_test_config_dir(Some(dir.clone()));
+        let config = Config {
+            cpu_cores_expanded: true,
+            show_full_command: false,
+            show_io: true,
+            show_pid: false,
+            sort: SortColumn::Mem,
+            sort_desc: false,
+            view: ViewMode::Tree,
+            refresh_ms: 3000,
+        };
+        config.save().unwrap();
+        assert_eq!(Config::load(), config);
+        set_test_config_dir(None);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -23,6 +23,26 @@ pub enum ViewMode {
     Grouped,
 }
 
+impl ViewMode {
+    /// Stable lowercase name used in the config file.
+    pub fn config_key(self) -> &'static str {
+        match self {
+            Self::Table => "table",
+            Self::Tree => "tree",
+            Self::Grouped => "grouped",
+        }
+    }
+
+    pub fn from_config_key(key: &str) -> Option<Self> {
+        match key {
+            "table" => Some(Self::Table),
+            "tree" => Some(Self::Tree),
+            "grouped" => Some(Self::Grouped),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Overlay {
     Help,
@@ -52,6 +72,8 @@ pub struct App {
     pub mode: ViewMode,
     pub overlay: Option<Overlay>,
     pub refresh_ms: u64,
+    /// Interval saved to the config; a `--refresh-rate` flag does not overwrite it.
+    saved_refresh_ms: u64,
     pub visible_rows: u16,
     pub cpu_cores_expanded: bool,
     pub show_full_command: bool,
@@ -64,8 +86,12 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(refresh_ms: u64) -> Self {
+    /// `refresh_override` comes from `--refresh-rate` and wins over the saved interval.
+    pub fn new(refresh_override: Option<u64>) -> Self {
         let settings = Config::load();
+        let refresh_ms = refresh_override
+            .unwrap_or(settings.refresh_ms)
+            .clamp(crate::input::MIN_REFRESH_MS, crate::input::MAX_REFRESH_MS);
         let mut collector = Collector::new();
         collector.warmup();
         let snapshot = collector.refresh();
@@ -89,9 +115,10 @@ impl App {
             followed_process: None,
             scroll_offset: 0,
             filter: String::new(),
-            mode: ViewMode::Table,
+            mode: settings.view,
             overlay: None,
             refresh_ms,
+            saved_refresh_ms: settings.refresh_ms,
             visible_rows: 10,
             cpu_cores_expanded: settings.cpu_cores_expanded,
             show_full_command: settings.show_full_command,
@@ -136,6 +163,8 @@ impl App {
 
     pub fn slower_refresh(&mut self) {
         self.refresh_ms = (self.refresh_ms + 500).min(crate::input::MAX_REFRESH_MS);
+        self.saved_refresh_ms = self.refresh_ms;
+        self.save_config();
         self.set_status_message(format!("refresh {}ms", self.refresh_ms));
     }
 
@@ -144,6 +173,8 @@ impl App {
             .refresh_ms
             .saturating_sub(500)
             .max(crate::input::MIN_REFRESH_MS);
+        self.saved_refresh_ms = self.refresh_ms;
+        self.save_config();
         self.set_status_message(format!("refresh {}ms", self.refresh_ms));
     }
 
@@ -416,6 +447,7 @@ impl App {
         };
         self.selected = 0;
         self.scroll_offset = 0;
+        self.save_config();
         self.rebuild_view();
     }
 
@@ -468,6 +500,8 @@ impl App {
             show_pid: self.show_pid,
             sort: self.sort,
             sort_desc: self.sort_desc,
+            view: self.mode,
+            refresh_ms: self.saved_refresh_ms,
         }
         .save();
     }

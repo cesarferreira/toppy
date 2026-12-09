@@ -232,6 +232,24 @@ mod tests {
     }
 
     #[test]
+    fn group_key_and_refresh_keys_are_saved() {
+        let dir = std::env::temp_dir().join(format!("toppy-view-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        crate::config::set_test_config_dir(Some(dir.clone()));
+
+        let mut app = fixture();
+        press(&mut app, KeyCode::Char('g'));
+        assert_eq!(crate::config::Config::load().view, ViewMode::Grouped);
+        press(&mut app, KeyCode::Char('+'));
+        assert_eq!(crate::config::Config::load().refresh_ms, 2000);
+        press(&mut app, KeyCode::Char('g'));
+        assert_eq!(crate::config::Config::load().view, ViewMode::Table);
+
+        crate::config::set_test_config_dir(None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn sort_key_saves_column_and_direction() {
         let dir = std::env::temp_dir().join(format!("toppy-sort-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

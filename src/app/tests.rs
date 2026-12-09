@@ -50,6 +50,7 @@ pub(crate) fn fixture() -> App {
         mode: ViewMode::Table,
         overlay: None,
         refresh_ms: 1500,
+        saved_refresh_ms: 1500,
         visible_rows: 10,
         cpu_cores_expanded: false,
         show_full_command: true,

@@ -25,9 +25,9 @@ use app::App;
 #[derive(Parser, Debug)]
 #[command(name = "tp", about = "Fast, colorful terminal system monitor")]
 struct Cli {
-    /// Refresh interval in milliseconds
-    #[arg(long, default_value_t = crate::input::DEFAULT_REFRESH_MS)]
-    refresh_rate: u64,
+    /// Refresh interval in milliseconds [default: last used, or 1500]
+    #[arg(long)]
+    refresh_rate: Option<u64>,
 }
 
 fn main() -> Result<()> {
@@ -87,9 +87,11 @@ fn restore_terminal_inner() -> io::Result<()> {
     raw.and(screen).and(mouse).and(cursor)
 }
 
-fn run(terminal: &mut Terminal<CrosstermBackend<Stdout>>, refresh_ms: u64) -> Result<()> {
-    let refresh_ms = refresh_ms.clamp(input::MIN_REFRESH_MS, input::MAX_REFRESH_MS);
-    let mut app = App::new(refresh_ms);
+fn run(
+    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    refresh_override: Option<u64>,
+) -> Result<()> {
+    let mut app = App::new(refresh_override);
     terminal.draw(|frame| ui::render(frame, &mut app))?;
     let mut last_refresh = Instant::now();
 

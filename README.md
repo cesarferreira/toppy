@@ -176,7 +176,7 @@ Help, filtering, and the kill menu preserve the underlying tree view. Tree filte
 
 ### Process groups
 
-Press `g` to collapse processes that share a program name into one row, such as a browser's dozens of helper processes. Each group shows its summed CPU% and MEM, with a `×N` process count, and sorts by those totals. Expand a group with `→` or `Enter` to list its processes, and collapse it with `←`. Press `g` again to return to the table.
+Press `g` to collapse processes that share a program name into one row, such as a browser's dozens of helper processes. Each group shows its summed CPU% and MEM, with a `×N` process count, and sorts by those totals. Expand a group with `→` or `Enter` to list its processes, and collapse it with `←`. Press `g` again to return to the table. The active view is remembered across restarts.
 
 A group's name is the program name, even when `p` shows full command lines; expanded member rows still follow `p`. The filter applies before grouping, so totals count only matching processes. Kill and follow work on member rows and on single-process groups; a multi-process group row is not a target.
 
@@ -222,7 +222,7 @@ In the filter: `Enter` keeps the filter and closes input; `Esc` clears it and cl
 
 ## Saved preferences
 
-CPU expansion, command display, the IO panel, PID visibility, and the sort column and direction are saved to `$XDG_CONFIG_HOME/toppy/config.toml`, or `~/.config/toppy/config.toml` when `XDG_CONFIG_HOME` is unset. No file needs to be created manually.
+CPU expansion, command display, the IO panel, PID visibility, the sort column and direction, the process view (table, tree, or groups), and the refresh interval are saved to `$XDG_CONFIG_HOME/toppy/config.toml`, or `~/.config/toppy/config.toml` when `XDG_CONFIG_HOME` is unset. No file needs to be created manually.
 
 ```toml
 cpu_cores_expanded = false
@@ -237,7 +237,7 @@ sort_desc = true
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--refresh-rate` | `1500` | Refresh interval in milliseconds |
+| `--refresh-rate` | last used, or `1500` | Refresh interval in milliseconds; overrides the saved interval for this run |
 
 <a id="development"></a>
 ## Development
