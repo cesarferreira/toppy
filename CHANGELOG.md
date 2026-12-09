@@ -11,12 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.9.0] - 2026-12-09
 
 ### Added
-- Remember process sort across restarts
 - Group processes by name with summed CPU and memory
 - Remember process view and refresh interval across restarts
-
-### Changed
-- Exclude docs from crate package
 
 ## [0.8.0] - 2026-12-04
 
