@@ -10,6 +10,7 @@ use crate::{
         io::IoSnapshot,
     },
     process::{
+        group::{GroupRow, ProcessGroup, build_groups, flatten_groups},
         model::{ProcessIdentity, ProcessRow, SortColumn, filter_indices, sort_processes},
         tree::ProcessTree,
     },
@@ -19,6 +20,7 @@ use crate::{
 pub enum ViewMode {
     Table,
     Tree,
+    Grouped,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,6 +36,9 @@ pub struct App {
     pub tree: ProcessTree,
     pub tree_expanded: HashSet<u32>,
     pub flat_tree: Vec<(u32, usize, bool)>,
+    pub groups: Vec<ProcessGroup>,
+    pub group_expanded: HashSet<String>,
+    pub group_rows: Vec<GroupRow>,
     pub cpu: CpuSnapshot,
     pub memory: MemorySnapshot,
     pub io: IoSnapshot,
@@ -71,6 +76,9 @@ impl App {
             tree: ProcessTree::build(&[]),
             tree_expanded: HashSet::new(),
             flat_tree: Vec::new(),
+            groups: Vec::new(),
+            group_expanded: HashSet::new(),
+            group_rows: Vec::new(),
             cpu: snapshot.cpu,
             memory: snapshot.memory,
             io: snapshot.io,
@@ -177,18 +185,28 @@ impl App {
         } else {
             self.flat_tree.clear();
         }
+        if self.mode == ViewMode::Grouped {
+            self.rebuild_groups();
+        } else {
+            self.groups.clear();
+            self.group_rows.clear();
+        }
         if let Some(identity) = self.followed_process {
-            let position = if self.mode == ViewMode::Tree {
-                self.flat_tree.iter().position(|(pid, _, _)| {
+            let position = match self.mode {
+                ViewMode::Tree => self.flat_tree.iter().position(|(pid, _, _)| {
                     self.tree
                         .by_pid
                         .get(pid)
                         .is_some_and(|node| self.processes[node.index].identity() == identity)
-                })
-            } else {
-                self.filtered_indices
+                }),
+                ViewMode::Grouped => (0..self.group_rows.len()).position(|row| {
+                    self.process_at_group_row(row)
+                        .is_some_and(|p| p.identity() == identity)
+                }),
+                ViewMode::Table => self
+                    .filtered_indices
                     .iter()
-                    .position(|&i| self.processes[i].identity() == identity)
+                    .position(|&i| self.processes[i].identity() == identity),
             };
             if let Some(position) = position {
                 self.selected = position;
@@ -227,23 +245,48 @@ impl App {
         self.flat_tree = self.tree.flatten_visible(&self.tree_expanded);
     }
 
-    pub fn selected_process(&self) -> Option<&ProcessRow> {
-        if self.mode == ViewMode::Tree {
-            let (pid, _, _) = self.flat_tree.get(self.selected)?;
-            let node = self.tree.by_pid.get(pid)?;
-            return Some(&self.processes[node.index]);
-        }
+    fn rebuild_groups(&mut self) {
+        self.groups = build_groups(
+            &self.processes,
+            &self.filtered_indices,
+            self.sort,
+            self.sort_desc,
+        );
+        self.group_rows = flatten_groups(&self.groups, &self.group_expanded);
+    }
 
-        self.filtered_indices
-            .get(self.selected)
-            .map(|&i| &self.processes[i])
+    /// The single process a grouped-view row stands for: a member row, or a
+    /// group that holds only one process. Multi-process group rows have none.
+    fn process_at_group_row(&self, row: usize) -> Option<&ProcessRow> {
+        match *self.group_rows.get(row)? {
+            GroupRow::Member(i) => Some(&self.processes[i]),
+            GroupRow::Group(gi) => match self.groups[gi].members.as_slice() {
+                &[i] => Some(&self.processes[i]),
+                _ => None,
+            },
+        }
+    }
+
+    pub fn selected_process(&self) -> Option<&ProcessRow> {
+        match self.mode {
+            ViewMode::Tree => {
+                let (pid, _, _) = self.flat_tree.get(self.selected)?;
+                let node = self.tree.by_pid.get(pid)?;
+                Some(&self.processes[node.index])
+            }
+            ViewMode::Grouped => self.process_at_group_row(self.selected),
+            ViewMode::Table => self
+                .filtered_indices
+                .get(self.selected)
+                .map(|&i| &self.processes[i]),
+        }
     }
 
     pub fn list_len(&self) -> usize {
-        if self.mode == ViewMode::Tree {
-            self.flat_tree.len()
-        } else {
-            self.filtered_indices.len()
+        match self.mode {
+            ViewMode::Tree => self.flat_tree.len(),
+            ViewMode::Grouped => self.group_rows.len(),
+            ViewMode::Table => self.filtered_indices.len(),
         }
     }
 
@@ -356,17 +399,24 @@ impl App {
     }
 
     pub fn toggle_tree(&mut self) {
+        self.switch_mode(ViewMode::Tree);
+    }
+
+    pub fn toggle_grouped(&mut self) {
+        self.switch_mode(ViewMode::Grouped);
+    }
+
+    /// Enter `mode`, or return to the table if it is already active.
+    fn switch_mode(&mut self, mode: ViewMode) {
         self.stop_following();
-        if self.mode == ViewMode::Tree {
-            self.mode = ViewMode::Table;
-            self.flat_tree.clear();
+        self.mode = if self.mode == mode {
+            ViewMode::Table
         } else {
-            self.mode = ViewMode::Tree;
-            self.selected = 0;
-            self.scroll_offset = 0;
-            self.tree = ProcessTree::build(&self.processes);
-            self.rebuild_flat_tree();
-        }
+            mode
+        };
+        self.selected = 0;
+        self.scroll_offset = 0;
+        self.rebuild_view();
     }
 
     pub fn toggle_cpu_cores(&mut self) {
@@ -460,6 +510,66 @@ impl App {
             }
         }
         self.exit_overlay();
+    }
+
+    pub fn toggle_selected_node(&mut self) {
+        match self.mode {
+            ViewMode::Tree => self.toggle_tree_node(),
+            ViewMode::Grouped => self.toggle_group_node(),
+            ViewMode::Table => {}
+        }
+    }
+
+    pub fn collapse_selected_node(&mut self) {
+        match self.mode {
+            ViewMode::Tree => self.collapse_selected_tree_node(),
+            ViewMode::Grouped => self.collapse_selected_group(),
+            ViewMode::Table => {}
+        }
+    }
+
+    fn selected_group(&self) -> Option<usize> {
+        match *self.group_rows.get(self.selected)? {
+            GroupRow::Group(gi) => Some(gi),
+            GroupRow::Member(i) => self.groups.iter().position(|g| g.members.contains(&i)),
+        }
+    }
+
+    fn toggle_group_node(&mut self) {
+        let Some(gi) = self.selected_group() else {
+            return;
+        };
+        let group = &self.groups[gi];
+        if group.members.len() < 2 {
+            return;
+        }
+        if !self.group_expanded.remove(&group.name) {
+            self.group_expanded.insert(group.name.clone());
+        }
+        self.reflatten_groups_keeping(gi);
+    }
+
+    fn collapse_selected_group(&mut self) {
+        let Some(gi) = self.selected_group() else {
+            return;
+        };
+        if self.group_expanded.remove(&self.groups[gi].name) {
+            self.reflatten_groups_keeping(gi);
+        }
+    }
+
+    /// Re-flatten after expanding or collapsing, keeping the cursor on group `gi`.
+    fn reflatten_groups_keeping(&mut self, gi: usize) {
+        self.group_rows = flatten_groups(&self.groups, &self.group_expanded);
+        if let Some(row) = self
+            .group_rows
+            .iter()
+            .position(|&r| r == GroupRow::Group(gi))
+        {
+            self.selected = row;
+        }
+        self.clamp_selection();
+        self.ensure_visible();
     }
 
     pub fn toggle_tree_node(&mut self) {

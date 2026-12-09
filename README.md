@@ -35,7 +35,7 @@ Most system monitors try to show everything at once. **toppy** stays focused: wh
 
 It is a single binary TUI that puts **PID**, **CPU%**, and **Command** front and center, with colorful per-core CPU bars and memory/swap usage at a glance. The release binary is about **1.0 MB** with roughly **7 MB** idle RSS on macOS arm64 — fast to install, cheap to leave running (see [Footprint](#footprint)).
 
-- **Process-first.** Wide command column, sortable PID/CPU/MEM, live filter, tree view.
+- **Process-first.** Wide command column, sortable PID/CPU/MEM, live filter, tree view, group-by-name view.
 - **Colorful at a glance.** Green → yellow → red utilization bars for CPU, RAM, and swap.
 - **Keyboard-driven.** Sort, filter, kill, tree expand/collapse, help overlay — all from the keyboard.
 - **Lean and responsive.** Rust + [ratatui](https://ratatui.rs) + [sysinfo](https://github.com/GuillaumeGomez/sysinfo). No configuration or mouse required; display preferences are saved automatically.
@@ -166,13 +166,19 @@ The selected row uses bright white text on a dark blue background spanning the f
 
 By default, the cursor and viewport stay at the same row positions while rankings update underneath them. Stay at the top to watch the busiest processes without the screen chasing a previously selected process.
 
-Press lowercase `f` to follow the selected process instead. Selection then follows its PID and start time across sorting and refreshes, scrolling when needed. A persistent **Following PID …** label identifies the target. Press `f` again to return to stationary rows at the current position. Navigation (`↑`/`↓`, page keys, `Home`/`End`), switching table/tree view, or editing the filter also stops following. Follow mode ends if the process exits, its PID is reused, or it is no longer visible; it is not saved across restarts. Help and the kill menu do not interrupt following.
+Press lowercase `f` to follow the selected process instead. Selection then follows its PID and start time across sorting and refreshes, scrolling when needed. A persistent **Following PID …** label identifies the target. Press `f` again to return to stationary rows at the current position. Navigation (`↑`/`↓`, page keys, `Home`/`End`), switching between table, tree, and group views, or editing the filter also stops following. Follow mode ends if the process exits, its PID is reused, or it is no longer visible; it is not saved across restarts. Help and the kill menu do not interrupt following.
 
 ### Process tree
 
 Press `t` to switch the process panel to tree view. Expand and collapse branches with `→`, `←`, or `Enter`. Each node still shows PID, CPU%, MEM, and command.
 
 Help, filtering, and the kill menu preserve the underlying tree view. Tree filtering shows matching processes and their ancestors, temporarily expanding those paths without changing saved expansion state.
+
+### Process groups
+
+Press `g` to collapse processes that share a program name into one row, such as a browser's dozens of helper processes. Each group shows its summed CPU% and MEM, with a `×N` process count, and sorts by those totals. Expand a group with `→` or `Enter` to list its processes, and collapse it with `←`. Press `g` again to return to the table.
+
+A group's name is the program name, even when `p` shows full command lines; expanded member rows still follow `p`. The filter applies before grouping, so totals count only matching processes. Kill and follow work on member rows and on single-process groups; a multi-process group row is not a target.
 
 ### Kill and filter
 
@@ -203,7 +209,8 @@ Metrics continue refreshing while you navigate or use overlays; keyboard input d
 | `i` | Toggle disk and network IO |
 | `d` | Toggle PID column in process table and tree |
 | `t` | Toggle process tree view |
-| `→` / `←` / `Enter` | Expand/collapse tree node |
+| `g` | Toggle group-by-name view |
+| `→` / `←` / `Enter` | Expand/collapse tree node or group |
 | `k` / `F9` | Kill selected process |
 | `?` / `F1` | Help overlay |
 | `+` / `-` | Slower / faster refresh |

@@ -1,4 +1,5 @@
 pub mod cpu;
+pub mod groups;
 pub mod help;
 pub mod io;
 pub mod layout;
@@ -24,7 +25,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     app.visible_rows = root
         .main
         .height
-        .saturating_sub(if app.mode == ViewMode::Table { 3 } else { 2 });
+        .saturating_sub(if app.mode == ViewMode::Tree { 2 } else { 3 });
 
     cpu::render_cpu(
         frame,
@@ -41,6 +42,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     match app.mode {
         ViewMode::Tree => tree::render_tree(frame, root.main, app),
         ViewMode::Table => processes::render_processes(frame, root.main, app),
+        ViewMode::Grouped => groups::render_groups(frame, root.main, app),
     }
 
     status::render_status(frame, root.status, app);
@@ -180,11 +182,14 @@ mod tests {
                 .collect()
         }
 
-        for mode in [ViewMode::Table, ViewMode::Tree] {
+        for mode in [ViewMode::Table, ViewMode::Tree, ViewMode::Grouped] {
             let mut app = fixture();
             if mode == ViewMode::Tree {
                 app.toggle_tree();
                 app.toggle_tree_node();
+            }
+            if mode == ViewMode::Grouped {
+                app.toggle_grouped();
             }
             let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
             terminal.draw(|frame| render(frame, &mut app)).unwrap();
@@ -219,6 +224,11 @@ mod tests {
             app.toggle_tree();
             app.toggle_tree_node();
         }
+        if mode == ViewMode::Grouped {
+            // Every process shares one name, so expand the single group.
+            app.toggle_grouped();
+            app.toggle_selected_node();
+        }
         app.show_full_command = full_command;
         app.selected = scroll_offset;
         app.scroll_offset = scroll_offset;
@@ -228,11 +238,12 @@ mod tests {
             .draw(|frame| match mode {
                 ViewMode::Table => processes::render_processes(frame, panel, &app),
                 ViewMode::Tree => tree::render_tree(frame, panel, &app),
+                ViewMode::Grouped => groups::render_groups(frame, panel, &app),
             })
             .unwrap();
         let selected = Rect::new(
             panel.x + 1,
-            panel.y + if mode == ViewMode::Table { 2 } else { 1 },
+            panel.y + if mode == ViewMode::Tree { 1 } else { 2 },
             panel.width - 2,
             1,
         );
@@ -241,7 +252,7 @@ mod tests {
 
     #[test]
     fn selected_row_background_fills_panel_width() {
-        for mode in [ViewMode::Table, ViewMode::Tree] {
+        for mode in [ViewMode::Table, ViewMode::Tree, ViewMode::Grouped] {
             for width in [36, 80, 120] {
                 for full_command in [false, true] {
                     for scroll_offset in [0, 1] {
@@ -270,7 +281,7 @@ mod tests {
 
     #[test]
     fn selected_row_text_is_high_contrast_in_both_views() {
-        for mode in [ViewMode::Table, ViewMode::Tree] {
+        for mode in [ViewMode::Table, ViewMode::Tree, ViewMode::Grouped] {
             for full_command in [false, true] {
                 let (buffer, row) = selected_process_panel(mode, 80, full_command, 0);
                 for x in row.x..row.right() {
@@ -294,7 +305,7 @@ mod tests {
 
     #[test]
     fn unselected_row_colors_do_not_fade_with_distance_from_selection() {
-        for mode in [ViewMode::Table, ViewMode::Tree] {
+        for mode in [ViewMode::Table, ViewMode::Tree, ViewMode::Grouped] {
             for selected in [0, 2] {
                 let mut app = fixture();
                 for process in &mut app.processes {
@@ -305,16 +316,20 @@ mod tests {
                 if mode == ViewMode::Tree {
                     app.toggle_tree();
                 }
+                if mode == ViewMode::Grouped {
+                    app.toggle_grouped();
+                }
                 app.selected = selected;
                 let mut terminal = Terminal::new(TestBackend::new(80, 12)).unwrap();
                 terminal
                     .draw(|frame| match mode {
                         ViewMode::Table => processes::render_processes(frame, frame.area(), &app),
                         ViewMode::Tree => tree::render_tree(frame, frame.area(), &app),
+                        ViewMode::Grouped => groups::render_groups(frame, frame.area(), &app),
                     })
                     .unwrap();
                 let buffer = terminal.backend().buffer();
-                let first_row = if mode == ViewMode::Table { 2 } else { 1 };
+                let first_row = if mode == ViewMode::Tree { 1 } else { 2 };
                 for index in 0..3 {
                     if index == selected {
                         continue;

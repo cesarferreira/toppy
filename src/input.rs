@@ -1,6 +1,6 @@
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use crate::app::{App, Overlay, ViewMode};
+use crate::app::{App, Overlay};
 use crate::process::model::SortColumn;
 use sysinfo::Signal;
 
@@ -44,6 +44,7 @@ fn handle_key(app: &mut App, key: KeyEvent) -> bool {
         KeyCode::Char('q') => app.should_quit = true,
         KeyCode::Char('?') | KeyCode::F(1) => app.toggle_help(),
         KeyCode::Char('t') => app.toggle_tree(),
+        KeyCode::Char('g') => app.toggle_grouped(),
         KeyCode::Char('c') => app.toggle_cpu_cores(),
         KeyCode::Char('i') => app.toggle_io(),
         KeyCode::Char('d') => app.toggle_pid(),
@@ -64,8 +65,8 @@ fn handle_key(app: &mut App, key: KeyEvent) -> bool {
         KeyCode::PageDown => app.move_page(app.visible_rows, false),
         KeyCode::Home => app.move_home(),
         KeyCode::End => app.move_end(),
-        KeyCode::Right | KeyCode::Enter if app.mode == ViewMode::Tree => app.toggle_tree_node(),
-        KeyCode::Left if app.mode == ViewMode::Tree => app.collapse_selected_tree_node(),
+        KeyCode::Right | KeyCode::Enter => app.toggle_selected_node(),
+        KeyCode::Left => app.collapse_selected_node(),
         KeyCode::Esc => {
             app.clear_filter();
             app.exit_overlay();
@@ -103,6 +104,7 @@ fn handle_kill_menu(app: &mut App, key: KeyEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::ViewMode;
     use crate::app::tests::fixture;
     use crossterm::event::KeyEventKind;
 

@@ -25,6 +25,9 @@ pub(crate) fn fixture() -> App {
         tree: ProcessTree::build(&[]),
         tree_expanded: HashSet::new(),
         flat_tree: Vec::new(),
+        groups: Vec::new(),
+        group_expanded: HashSet::new(),
+        group_rows: Vec::new(),
         cpu: CpuSnapshot {
             per_core: vec![25.0],
             global: 25.0,
@@ -460,4 +463,85 @@ fn measure_expanded_snapshot_refresh() {
         times[10], times[19]
     );
     assert_eq!(app.flat_tree.len(), 10_000);
+}
+
+fn grouped_fixture() -> App {
+    let mut app = fixture();
+    // Two "chrome" processes (60% CPU total) and one "slack".
+    for process in &mut app.processes {
+        let name = if process.pid == 30 { "slack" } else { "chrome" };
+        process.name = name.into();
+        process.name_lower = name.into();
+    }
+    app.toggle_grouped();
+    app
+}
+
+#[test]
+fn grouped_view_sums_processes_sharing_a_name() {
+    let app = grouped_fixture();
+    assert_eq!(app.mode, ViewMode::Grouped);
+    assert_eq!(app.list_len(), 2);
+    let chrome = &app.groups[0];
+    assert_eq!(chrome.name, "chrome");
+    assert_eq!(chrome.members.len(), 2);
+    assert!((chrome.cpu - 100.0).abs() < f32::EPSILON);
+    assert_eq!(chrome.mem_bytes, 8192);
+    // A multi-process group is not a single kill/follow target.
+    assert!(app.selected_process().is_none());
+}
+
+#[test]
+fn grouped_view_expands_and_collapses_from_member_rows() {
+    let mut app = grouped_fixture();
+    app.toggle_selected_node();
+    assert_eq!(app.list_len(), 4);
+    app.move_selection(1);
+    let member = app.selected_process().unwrap().pid;
+    assert!(member == 10 || member == 20);
+
+    app.collapse_selected_node();
+    assert_eq!(app.list_len(), 2);
+    assert_eq!(app.selected, 0, "cursor returns to the collapsed group");
+}
+
+#[test]
+fn grouped_single_process_group_is_a_kill_and_follow_target() {
+    let mut app = grouped_fixture();
+    app.move_selection(1);
+    assert_eq!(app.selected_process().unwrap().pid, 30);
+    app.open_kill_menu();
+    assert!(matches!(app.overlay, Some(Overlay::KillMenu(id)) if id.pid == 30));
+}
+
+#[test]
+fn grouped_follow_tracks_member_across_refresh() {
+    let mut app = grouped_fixture();
+    app.toggle_selected_node();
+    app.move_selection(2);
+    let pid = app.selected_process().unwrap().pid;
+    app.toggle_follow();
+    app.set_sort(SortColumn::Pid);
+    assert_eq!(app.selected_process().unwrap().pid, pid);
+}
+
+#[test]
+fn grouped_filter_only_counts_matching_processes() {
+    let mut app = grouped_fixture();
+    app.filter = "worker-20".into();
+    app.rebuild_view();
+    assert_eq!(app.groups.len(), 1);
+    assert_eq!(app.groups[0].members.len(), 1);
+    assert_eq!(app.selected_process().unwrap().pid, 20);
+}
+
+#[test]
+fn group_and_tree_keys_switch_between_views() {
+    let mut app = grouped_fixture();
+    app.toggle_tree();
+    assert_eq!(app.mode, ViewMode::Tree);
+    app.toggle_grouped();
+    assert_eq!(app.mode, ViewMode::Grouped);
+    app.toggle_grouped();
+    assert_eq!(app.mode, ViewMode::Table);
 }
