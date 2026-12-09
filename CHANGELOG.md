@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!-- next-header -->
 ## [Unreleased] - ReleaseDate
 
+## [0.9.0] - 2026-12-09
+
+### Added
+- Remember process sort across restarts
+- Group processes by name with summed CPU and memory
+- Remember process view and refresh interval across restarts
+
+### Changed
+- Exclude docs from crate package
+
 ## [0.8.0] - 2026-12-04
 
 ### Added
@@ -99,7 +109,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README footprint notes for release binary size and idle RSS
 
 <!-- next-url -->
-[Unreleased]: https://github.com/cesarferreira/toppy/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/cesarferreira/toppy/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/cesarferreira/toppy/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/cesarferreira/toppy/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/cesarferreira/toppy/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/cesarferreira/toppy/compare/v0.5.0...v0.6.0
