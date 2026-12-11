@@ -87,13 +87,13 @@ git clone https://github.com/cesarferreira/toppy.git
 cd toppy
 cargo install --path . --locked
 # or
-make install-release
+make install
 ```
 
 Debug install (faster compile, larger binary):
 
 ```bash
-make install
+CARGO_INCREMENTAL=0 cargo install --path . --locked --bins --debug --force
 ```
 
 Run without installing:
@@ -248,8 +248,7 @@ Common tasks via the `Makefile`:
 make              # check + build + test
 make build        # debug build
 make build-release
-make install      # install debug binary
-make install-release
+make install      # install release binary
 make run ARGS="--refresh-rate 500"
 make check        # cargo check + clippy
 make fmt          # format

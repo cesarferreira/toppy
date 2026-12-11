@@ -1,4 +1,4 @@
-.PHONY: all build build-release install install-release clean test test-terminal check fmt lint run demo release measure measure-metrics measure-footprint
+.PHONY: all build build-release install clean test test-terminal check fmt lint run demo release measure measure-metrics measure-footprint
 
 LEVEL ?= minor
 TARGET_DIR = $(shell cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
@@ -15,12 +15,8 @@ build:
 build-release:
 	cargo build --release
 
-# Install debug binary to ~/.cargo/bin
-install:
-	CARGO_INCREMENTAL=0 cargo install --path . --locked --bins --debug --force
-
 # Install release binary to ~/.cargo/bin
-install-release:
+install:
 	CARGO_INCREMENTAL=0 cargo install --path . --locked --bins --force
 
 # Clean build artifacts
